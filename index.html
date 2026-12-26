@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>岐黄遗珍 · 3D 数字文物沉浸特展｜出土医学文献文物保护研究数字重点实验室</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%239b3e29'/%3E%3Ctext x='16' y='22' text-anchor='middle' fill='%23f9f5f2' font-family='serif' font-size='18'%3E%E5%B2%90%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./assets/vendor/three/three.module.js",
+      "three/addons/": "./assets/vendor/three/addons/"
+    }
+  }
+  </script>
+</head>
+<body data-theme="parchment">
+  <!-- 背景层：四段无缝天回医简真迹长卷，随章节纵向顺滑推卷；色温由右上角主题按钮纯手动控制 -->
+  <div class="bg-scroll-viewport" aria-hidden="true">
+    <div id="bg-scroll-track" class="bg-scroll-track"></div>
+  </div>
+  <div class="bg-vignette" aria-hidden="true"></div>
+
+  <!-- 全屏无边界 3D 透明舞台 -->
+  <div id="webgl-stage" class="webgl-stage" aria-label="三维文物交互舞台"></div>
+
+  <!-- 3D 锚点 → 策展文字卡片的动态 SVG 鎏金/朱砂引线层 -->
+  <svg id="callout-svg" class="callout-svg" aria-hidden="true">
+    <defs>
+      <filter id="glow-line" x="-20%" y="-20%" width="140%" height="140%">
+        <feGaussianBlur stdDeviation="2.2" result="blur" />
+        <feMerge>
+          <feMergeNode in="blur" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+    </defs>
+    <circle id="callout-pulse" class="callout-pulse" cx="0" cy="0" r="14" />
+    <circle id="callout-dot" class="callout-dot" cx="0" cy="0" r="4.5" />
+    <path id="callout-path" class="callout-path" d="" filter="url(#glow-line)" />
+  </svg>
+
+  <!-- 视线/凝视交互指示环（支持摄像头眼动或模拟凝视模式） -->
+  <div id="gaze-reticle" class="gaze-reticle hidden" aria-hidden="true">
+    <svg viewBox="0 0 44 44">
+      <circle class="gaze-bg" cx="22" cy="22" r="18" />
+      <circle id="gaze-progress" class="gaze-ring" cx="22" cy="22" r="18" />
+    </svg>
+    <span id="gaze-label" class="gaze-label"></span>
+  </div>
+
+  <!-- 凝视模式下的文物 3D->2D 脉冲热点标注层 -->
+  <div id="gaze-hotspots" class="gaze-hotspots" aria-hidden="true"></div>
+
+  <!-- 模式切换实时引导浮条 -->
+  <div id="mode-toast" class="mode-toast" role="status" aria-live="polite"></div>
+
+  <!-- 顶部极简馆藏导航栏（呼应实验室官网陶土朱红 #9b3e29 + 宣纸毛玻璃） -->
+  <header class="top-bar">
+    <div class="brand-group">
+      <span class="seal-mark" aria-hidden="true">岐</span>
+      <div class="brand-text">
+        <div class="brand-title">岐黄遗珍 <span class="brand-sep">·</span> <span class="brand-sub">数字文物沉浸特展</span></div>
+        <div class="brand-lab">出土医学文献文物保护研究数字重点实验室 · 成都中医药大学博物馆</div>
+      </div>
+    </div>
+
+    <!-- 两件馆藏国家三级文物切换胶囊 -->
+    <nav class="relic-switcher" aria-label="切换馆藏文物">
+      <button class="relic-pill active" data-relic="hulu">
+        <span class="pill-num">壹</span>
+        <span class="pill-name">清黄杨木盖葫芦药瓶</span>
+      </button>
+      <button class="relic-pill" data-relic="yashua">
+        <span class="pill-num">贰</span>
+        <span class="pill-name">唐骨刷柄</span>
+      </button>
+    </nav>
+
+    <!-- 右侧工具：背景切换、凝视交互 -->
+    <div class="toolbar">
+      <button id="btn-theme" class="tool-btn" title="切换古卷四境渐变与暗夜展柜模式">
+        <span class="dot-indicator"></span><span id="theme-text">古卷四境</span>
+      </button>
+      <button id="btn-gaze" class="tool-btn" title="开启视线凝视模式：光标悬停文物发光热点 0.55 秒免点击自动聚焦">
+        <span>◎ 凝视感应</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 首屏古卷入场帷幕（滚动/点击即如卷轴般退隐，丝滑进入 3D 沉浸展厅） -->
+  <section id="hero-curtain" class="hero-curtain">
+    <div class="hero-inner">
+      <div class="hero-vertical-tag">成都中医药大学 · 国家三级文物数字化特展</div>
+      <div class="hero-center">
+        <p class="hero-kicker">EXHIBITION · 3D IMMERSIVE ARCHIVE</p>
+        <h1 class="hero-title">岐黄遗珍</h1>
+        <p class="hero-subtitle">一匏藏春 · 盛唐齿间</p>
+        <p class="hero-desc">
+          以高精度三维数字扫描重构馆藏医药珍品，融天回医简古韵于无界空间光影之中。<br />
+          滚动滚轮、轻按方向键，或开启视线凝视，近察百年包浆与千年巧工。
+        </p>
+        <div class="hero-actions">
+          <button id="btn-enter" class="enter-btn">
+            <span>步入沉浸特展</span>
+            <span class="enter-arrow">→</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="hero-scroll-cue">
+      <span>SCROLL OR CLICK TO ENTER · 向下滑动启卷</span>
+      <div class="cue-line"></div>
+    </div>
+  </section>
+
+  <!-- 左侧竖排古籍章回标识 -->
+  <aside class="left-folio" aria-hidden="true">
+    <div id="folio-era" class="folio-era">清代 · 国家三级文物</div>
+    <div class="folio-rule"></div>
+    <div id="folio-reg" class="folio-reg">总登记号 000239</div>
+  </aside>
+
+  <!-- 浮动策展叙事面板（随章节平滑左右错落扫出，悬停阅读时锁定眼动防跑偏） -->
+  <article id="story-panel" class="story-panel pos-right" aria-live="polite">
+    <div class="story-card-inner">
+      <div class="story-meta-row">
+        <span id="chapter-badge" class="chapter-badge">序幕 · 全景定场</span>
+        <span id="chapter-counter" class="chapter-counter">01 / 04</span>
+      </div>
+      <h2 id="chapter-title" class="chapter-title">一匏藏春，悬壶济世</h2>
+      <p id="chapter-lead" class="chapter-lead"></p>
+      <div id="chapter-body" class="chapter-body"></div>
+
+      <!-- 可点击/凝视反向联动文物部位的文献热词标签 -->
+      <div id="chapter-tags" class="chapter-tags"></div>
+
+      <!-- 馆藏档案参数（仅在全景幕展开，保持特写幕极简高级） -->
+      <dl id="relic-specs" class="relic-specs"></dl>
+
+      <!-- 经典医典/实验室知识图谱呼应条 -->
+      <div id="chapter-citation" class="chapter-citation"></div>
+    </div>
+  </article>
+
+  <!-- 右侧章节竖向导航（致敬实验室官网侧边浮标风格） -->
+  <aside class="chapter-rail" aria-label="展陈分镜导航">
+    <div id="chapter-dots" class="chapter-dots"></div>
+    <div class="rail-controls">
+      <button id="btn-prev" class="rail-arrow" title="上一幕 (← / 上滚)">↑</button>
+      <button id="btn-next" class="rail-arrow" title="下一幕 (→ / 下滚)">↓</button>
+    </div>
+  </aside>
+
+  <!-- 底部极简交互提示与自由赏析复位 -->
+  <footer class="bottom-hud">
+    <div class="hud-hints">
+      <span><kbd>滚轮</kbd> / <kbd>←</kbd><kbd>→</kbd> 切换电影运镜</span>
+      <span class="hud-sep">·</span>
+      <span><kbd>左键拖拽</kbd> 360° 自由细察</span>
+      <span class="hud-sep">·</span>
+      <span id="hud-mode-status">剧情运镜中</span>
+    </div>
+    <div class="hud-actions">
+      <button id="btn-explode" class="hud-chip" title="单独演示黄杨木盖悬浮拆解 / 复位">✦ 部件微浮演示</button>
+      <button id="btn-reset-cam" class="hud-chip" title="返回当前分镜电影机位">↺ 归位电影机位</button>
+    </div>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
