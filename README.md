@@ -1,6 +1,6 @@
 # 岐黄遗珍 · 出土与传世医药文物 3D 沉浸数字特展
 
-> 成都中医药大学博物馆 · 出土医学文献文物保护研究数字重点实验室  
+> 成都中医药大学博物馆 · 馆藏医药文物 3D 沉浸数字展陈原型  
 > 基于 **Blender 4.5 Headless 自动化拆件精修 + Three.js 电影级运镜 + 四境天回医简连续长卷** 构建的第一梯队纯静态 3D 数字文物特展原型。
 
 ---
@@ -31,7 +31,7 @@
   ```powershell
   python serve.py
   ```
-- **方式三（纯静态托管）**：本工程零后端、零打包构建依赖（Three.js 已离线置于 `assets/vendor/`），可直接部署到 **GitHub Pages**、Cloudflare Pages 或实验室静态服务器。
+- **方式三（纯静态托管）**：本工程零后端、零打包构建依赖（Three.js 已离线置于 `assets/vendor/`），可直接部署到 **GitHub Pages**、Cloudflare Pages 或任意静态服务器。
 
 ---
 
@@ -57,7 +57,7 @@
 
 ### 4. 下一代裸眼立体视差（Off-Axis Fish-Tank 3D & 4DGS / 光场屏适配）
 - 基于高精度 **MediaPipe Face Landmarker**（468 关键点瞳距 + 头部 6DoF 位姿解算）重构**真正物理正确的非对称视锥投影（Asymmetric Off-Axis Projection Matrix）**，取代早期简易质心估算，彻底消除漂移与抖动；
-- 面向未来实验室展陈硬件，探索将本项目的 3D 文物与 **3D/4D 高斯泼溅（3DGS/4DGS）**、裸眼 3D 光场屏（Looking Glass / 柱状透镜屏）及轻量 AR 眼镜对接。
+- 面向未来数字展陈硬件，探索将本项目的 3D 文物与 **3D/4D 高斯泼溅（3DGS/4DGS）**、裸眼 3D 光场屏（Looking Glass / 柱状透镜屏）及轻量 AR 眼镜对接。
 
 ---
 
