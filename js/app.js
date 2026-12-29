@@ -769,8 +769,8 @@ btnExplode.addEventListener('click', () => {
   state.manualExplode = !state.manualExplode;
   btnExplode.classList.toggle('active', state.manualExplode);
   const ch = RELICS[state.relicId].chapters[state.chapterIdx];
-  animTarget.lidLift = state.manualExplode ? 0.36 : ch.lidLift;
-  animTarget.lidScale = state.manualExplode ? 1.12 : ch.lidScale;
+  animTarget.lidLift = state.manualExplode ? 0.42 : ch.lidLift;
+  animTarget.lidScale = state.manualExplode ? 1.06 : ch.lidScale;
   state.transitionSweep = 0.8;
 });
 

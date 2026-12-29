@@ -9,7 +9,9 @@ __pycache__/
 # 本地 Blender 工程大文件与原始扫描模型（本地保留，随时可由 blender/process_relics.py 重建）
 blender/*.blend
 blender/*.blend1
+blender/preview/
 assets/models/raw/
+assets/models/raw_separated/
 
 # 已合成为 assets/bg/tianhui-scroll.jpg 的原始底图素材
 assets/bg/ctsys-bg.png
