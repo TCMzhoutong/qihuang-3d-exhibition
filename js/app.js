@@ -20,6 +20,11 @@ const state = {
   wheelLockUntil: 0,
 };
 
+// 选择请求序号与加载状态独立于当前已显示的文物。
+let relicSelectionVersion = 0;
+let relicLoading = false;
+let relicLoadErrorToast = null;
+
 const THEMES = [
   { id: 'parchment', label: '古卷四境' },
   { id: 'obsidian', label: '暗夜展柜' },
@@ -96,7 +101,7 @@ controls.enableZoom = false; // 滚轮优先用于电影分镜叙事，Shift+滚
 controls.enablePan = false;
 controls.addEventListener('start', () => {
   state.userFreeOrbit = true;
-  hudModeStatus.textContent = '自由 360° 细察中';
+  if (!relicLoading) hudModeStatus.textContent = '自由 360° 细察中';
   calloutSvg.classList.remove('visible');
 });
 
@@ -196,6 +201,7 @@ function attachMuseumShader(material) {
 // ==================== 模型加载与缓存 ====================
 const loader = new GLTFLoader();
 const loadedModels = new Map();
+const loadingModels = new Map();
 let activeModelGroup = null;
 let activeLidMesh = null;
 let activeBodyMesh = null;
@@ -223,8 +229,17 @@ const animCurrent = {
   lidSpin: 0.0,
 };
 
-async function loadRelicModel(relicId) {
-  if (loadedModels.has(relicId)) return loadedModels.get(relicId);
+function loadRelicModel(relicId) {
+  if (loadedModels.has(relicId)) return Promise.resolve(loadedModels.get(relicId));
+  if (loadingModels.has(relicId)) return loadingModels.get(relicId);
+
+  // 同一文物的并发请求共用加载过程；失败后移除记录，允许重新点击重试。
+  const pending = buildRelicModel(relicId).finally(() => loadingModels.delete(relicId));
+  loadingModels.set(relicId, pending);
+  return pending;
+}
+
+async function buildRelicModel(relicId) {
   const cfg = RELICS[relicId];
 
   const loadOne = (url) =>
@@ -272,6 +287,38 @@ async function loadRelicModel(relicId) {
 
 // ==================== 切换文物与电影分镜 ====================
 async function selectRelic(relicId, chapterIdx = 0) {
+  const cfg = RELICS[relicId];
+  if (!cfg) return;
+
+  const version = ++relicSelectionVersion;
+  relicLoading = true;
+  hudModeStatus.textContent = '正在加载文物…';
+  if (relicLoadErrorToast && modeToastEl.textContent === relicLoadErrorToast) {
+    clearTimeout(toastTimer);
+    modeToastEl.classList.remove('visible');
+  }
+  relicLoadErrorToast = null;
+
+  let rec;
+  try {
+    rec = await loadRelicModel(relicId);
+  } catch (error) {
+    // 旧请求失败不得覆盖最新选择的状态。
+    if (version !== relicSelectionVersion) return;
+    relicLoading = false;
+    hudModeStatus.textContent = activeModelGroup
+      ? (state.userFreeOrbit ? '自由 360° 细察中' : state.gazeMode ? '视线凝视联动中' : '电影运镜中')
+      : '模型加载失败 · 请重试';
+    relicLoadErrorToast = `${cfg.name}加载失败，请再次点击该文物重试。`;
+    showModeToast(relicLoadErrorToast, 6000);
+    console.error('文物模型加载失败:', relicId, error);
+    return;
+  }
+  if (version !== relicSelectionVersion) return;
+
+  // 只有最新请求可一次性更新文物、模型、章节和控件。
+  // 加载期间保留上一次成功展陈，避免模型与介绍错配。
+  relicLoading = false;
   state.relicId = relicId;
   state.manualExplode = false;
   btnExplode.classList.remove('active');
@@ -280,7 +327,6 @@ async function selectRelic(relicId, chapterIdx = 0) {
     btn.classList.toggle('active', btn.dataset.relic === relicId);
   });
 
-  const cfg = RELICS[relicId];
   document.getElementById('folio-era').textContent = cfg.era;
   document.getElementById('folio-reg').textContent = cfg.registration;
   btnExplode.style.display = cfg.hasExplodableLid ? 'inline-flex' : 'none';
@@ -297,8 +343,7 @@ async function selectRelic(relicId, chapterIdx = 0) {
     dotsWrap.appendChild(b);
   });
 
-  // 切换三维模型
-  const rec = await loadRelicModel(relicId);
+  // 切换三维模型（不再在更新控件与场景之间等待加载）
   while (relicRoot.children.length) relicRoot.remove(relicRoot.children[0]);
   activeModelGroup = rec.group;
   activeLidMesh = rec.lidMesh;
@@ -310,6 +355,9 @@ async function selectRelic(relicId, chapterIdx = 0) {
   shadowPlane.position.y = relicId === 'hulu' ? -0.02 : -0.58;
   shadowPlane.scale.set(relicId === 'hulu' ? 0.92 : 1.35, relicId === 'hulu' ? 0.92 : 0.45, 1);
 
+  hoveredPinZone = null;
+  dwellTargetChapter = null;
+  gazeRing.style.strokeDashoffset = '113.1';
   rebuildGazePins();
   goToChapter(chapterIdx, true);
 }
@@ -319,7 +367,9 @@ function goToChapter(idx, instant = false) {
   const clamped = Math.max(0, Math.min(cfg.chapters.length - 1, idx));
   state.chapterIdx = clamped;
   state.userFreeOrbit = false;
-  hudModeStatus.textContent = state.gazeMode ? '视线凝视联动中' : '电影运镜中';
+  if (!relicLoading && activeModelGroup) {
+    hudModeStatus.textContent = state.gazeMode ? '视线凝视联动中' : '电影运镜中';
+  }
 
   const ch = cfg.chapters[clamped];
 
@@ -755,7 +805,9 @@ document.getElementById('btn-gaze').addEventListener('click', (e) => {
   dismissHero();
   state.gazeMode = !state.gazeMode;
   e.currentTarget.classList.toggle('active', state.gazeMode);
-  hudModeStatus.textContent = state.gazeMode ? '视线凝视联动中（悬停光点或部位 0.55 秒触发）' : '电影运镜中';
+  if (!relicLoading && activeModelGroup) {
+    hudModeStatus.textContent = state.gazeMode ? '视线凝视联动中（悬停光点或部位 0.55 秒触发）' : '电影运镜中';
+  }
   rebuildGazePins();
   if (state.gazeMode) {
     showModeToast('◎ 凝视感应已开启：将光标停留在文物发光热点或对应部位 0.55 秒，无需点击即可自动凸出聚焦！', 4600);
